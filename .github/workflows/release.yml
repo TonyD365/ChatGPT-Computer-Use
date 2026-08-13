@@ -4,10 +4,11 @@ name: Build & Package Release
 # artifacts to the GitHub Release. Triggers automatically when a Release is
 # published, and can also be run manually against an existing tag.
 #
-# macOS Universal 2 is produced by building each architecture slice on a native
-# runner (arm64 on macos-14, x86_64 on macos-13) — so pip installs native wheels
-# and no "not a fat binary" errors occur — then lipo-merging the two .app
-# bundles into one Universal 2 bundle.
+# macOS Universal 2 is produced on a single Apple Silicon runner (macos-14):
+# a universal2 Python (python.org) plus Rosetta 2 lets us build the arm64 slice
+# natively and the x86_64 slice under Rosetta (each in its own venv so pip pulls
+# that arch's native wheels — no "not a fat binary" errors), then lipo-merge the
+# two .app bundles. This avoids depending on the scarce/retiring Intel runners.
 #
 # Windows 32-bit (x86) is NOT built: PySide6 publishes no 32-bit wheels, so a
 # stock 32-bit build is impossible. See scripts/build_windows_x86.ps1.
@@ -28,80 +29,34 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # macOS slice builds (native, single architecture each)
-  # ---------------------------------------------------------------------------
-  macos-slice:
-    name: macOS slice (${{ matrix.arch }})
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-14
-          - arch: x86_64
-            runner: macos-13
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install pyinstaller -r requirements.txt
-
-      - name: Build slice
-        env:
-          CCU_APP_NAME: ${{ env.APP_NAME }}
-        run: |
-          python3 -m PyInstaller --noconfirm --clean \
-            --distpath dist --workpath build packaging/chatgpt_computer_use.spec
-          file "dist/$APP_NAME.app/Contents/MacOS/$APP_NAME"
-
-      - name: Package slice (tar preserves symlinks/permissions)
-        run: |
-          tar -czf "slice-${{ matrix.arch }}.tar.gz" -C dist "$APP_NAME.app"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-slice-${{ matrix.arch }}
-          path: slice-${{ matrix.arch }}.tar.gz
-
-  # ---------------------------------------------------------------------------
-  # Merge the two slices into a Universal 2 .app and attach to the Release
+  # macOS Universal 2 — both slices built on one Apple Silicon runner, merged.
   # ---------------------------------------------------------------------------
   macos-universal:
     name: macOS Universal 2
-    needs: macos-slice
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-slice-arm64
-          path: slices
+      - name: Install Rosetta 2 (for the x86_64 slice)
+        run: sudo softwareupdate --install-rosetta --agree-to-license || true
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-slice-x86_64
-          path: slices
-
-      - name: Extract slices
+      - name: Install universal2 Python from python.org
         run: |
-          mkdir -p arm64 x86_64
-          tar -xzf slices/slice-arm64.tar.gz -C arm64
-          tar -xzf slices/slice-x86_64.tar.gz -C x86_64
+          set -euo pipefail
+          PKG=python-3.11.9-macos11.pkg
+          curl -fsSLo "$PKG" "https://www.python.org/ftp/python/3.11.9/$PKG"
+          sudo installer -pkg "$PKG" -target /
+          echo "/Library/Frameworks/Python.framework/Versions/3.11/bin" >> "$GITHUB_PATH"
 
-      - name: Merge into Universal 2
+      - name: Verify Python can run as both architectures
         run: |
-          chmod +x scripts/merge_macos_universal.sh
-          mkdir -p dist
-          ./scripts/merge_macos_universal.sh \
-            "arm64/$APP_NAME.app" "x86_64/$APP_NAME.app" "dist/$APP_NAME.app"
+          arch -arm64 python3 -c "import platform; print('arm64 ->', platform.machine())"
+          arch -x86_64 python3 -c "import platform; print('x86_64 ->', platform.machine())"
+
+      - name: Build Universal 2 app (per-arch venvs + lipo merge)
+        run: |
+          chmod +x scripts/build_macos.sh scripts/merge_macos_universal.sh
+          ./scripts/build_macos.sh
           lipo -info "dist/$APP_NAME.app/Contents/MacOS/$APP_NAME" || true
 
       - name: Zip the .app

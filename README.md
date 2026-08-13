@@ -199,9 +199,8 @@ natively** (arm64 and x86_64) so pip installs that arch's native wheels — this
 avoids the "not a fat binary" failure you get when forcing
 `target_arch=universal2` against single-arch wheels such as `pydantic_core` —
 then `lipo`-merging the two `.app` bundles with
-`scripts/merge_macos_universal.sh`. In CI each slice builds on its own native
-runner (arm64 on `macos-14`, x86_64 on `macos-13`) and a merge job combines
-them. Locally, `scripts/build_macos.sh` does the same using a per-arch
+`scripts/merge_macos_universal.sh`. In CI both slices build on one Apple Silicon runner (`macos-14`) using a
+universal2 Python plus Rosetta 2, then merge — avoiding the scarce Intel runners. Locally, `scripts/build_macos.sh` does the same using a per-arch
 virtualenv (requires a universal2 Python so both `arch -arm64` and
 `arch -x86_64` work).
 
