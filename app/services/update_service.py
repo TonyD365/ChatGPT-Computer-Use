@@ -8,10 +8,9 @@ asset can be downloaded to the user's Downloads folder and revealed.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 import httpx
 
@@ -21,25 +20,22 @@ from ..version import APP_VERSION, UPDATE_REPO
 
 log = get_logger()
 
-_SEMVER_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+def _normalize(tag: str) -> str:
+    """Strip a leading 'v' and surrounding whitespace for tag comparison."""
+    return (tag or "").strip().lstrip("vV").strip()
 
 
-def parse_version(text: str) -> Optional[Tuple[int, int, int]]:
-    """Extract a (major, minor, patch) tuple from a tag like 'v1.2.3'."""
-    if not text:
-        return None
-    match = _SEMVER_RE.search(text)
-    if not match:
-        return None
-    return tuple(int(g) for g in match.groups())  # type: ignore[return-value]
+def is_update(latest_tag: str, current: str) -> bool:
+    """An update is available when the Latest release tag differs from current.
 
-
-def is_newer(candidate: str, current: str) -> bool:
-    c = parse_version(candidate)
-    cur = parse_version(current)
-    if c is None or cur is None:
+    Detection is intentionally NOT a semver greater-than: whatever GitHub marks
+    as the Latest release is the target. If its tag is anything other than the
+    running version, we offer it (this also covers re-tags / rollbacks).
+    """
+    if not latest_tag:
         return False
-    return c > cur
+    return _normalize(latest_tag) != _normalize(current)
 
 
 def _platform_asset_hint() -> str:
@@ -92,9 +88,9 @@ class UpdateService:
         tag = data.get("tag_name") or data.get("name") or ""
         assets = data.get("assets", []) or []
         info = UpdateInfo(
-            available=is_newer(tag, APP_VERSION),
+            available=is_update(tag, APP_VERSION),
             current_version=APP_VERSION,
-            latest_version=(parse_and_format(tag) or tag),
+            latest_version=(tag or "unknown"),
             release_url=data.get("html_url"),
             notes=(data.get("body") or "").strip(),
             assets=assets,
@@ -129,10 +125,3 @@ class UpdateService:
             return None
         log.info("Downloaded update asset to %s", target)
         return target
-
-
-def parse_and_format(tag: str) -> Optional[str]:
-    v = parse_version(tag)
-    if not v:
-        return None
-    return ".".join(str(x) for x in v)

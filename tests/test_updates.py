@@ -2,22 +2,20 @@ import httpx
 import pytest
 
 from app.services import update_service as us
-from app.services.update_service import UpdateService, is_newer, parse_version
+from app.services.update_service import UpdateService, is_update
 
 
-def test_parse_version():
-    assert parse_version("v1.2.3") == (1, 2, 3)
-    assert parse_version("1.0.0") == (1, 0, 0)
-    assert parse_version("release-2.5.9-beta") == (2, 5, 9)
-    assert parse_version("nope") is None
-
-
-def test_is_newer():
-    assert is_newer("v1.0.1", "1.0.0") is True
-    assert is_newer("v2.0.0", "1.9.9") is True
-    assert is_newer("v1.0.0", "1.0.0") is False
-    assert is_newer("v0.9.0", "1.0.0") is False
-    assert is_newer("garbage", "1.0.0") is False
+def test_is_update_tag_differs():
+    # A Latest release whose tag differs from the running version -> update.
+    assert is_update("v1.0.1", "1.0.0") is True
+    assert is_update("v2.0.0", "1.0.0") is True
+    # 'v' prefix is ignored; same version -> no update.
+    assert is_update("v1.0.0", "1.0.0") is False
+    assert is_update("1.0.0", "1.0.0") is False
+    # Even a rollback/re-tag counts as "different Latest" -> offer it.
+    assert is_update("v0.9.0", "1.0.0") is True
+    # No release tag at all -> nothing to offer.
+    assert is_update("", "1.0.0") is False
 
 
 def _mock_transport(payload, status=200):
@@ -52,7 +50,7 @@ def test_check_detects_newer(monkeypatch, tmp_config):
     svc = UpdateService(tmp_config, repo="owner/repo")
     info = svc.check()
     assert info.available is True
-    assert info.latest_version == "9.9.9"
+    assert info.latest_version == "v9.9.9"
     assert info.notes == "Shiny new release"
     assert info.asset_url == "https://example.com/mac.zip"
 

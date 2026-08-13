@@ -196,10 +196,12 @@ each slice and merges them with `lipo` into a Universal 2 bundle. See
 ## Automatic updates
 
 On launch (opt-out via **Settings → Updates**, and on demand from Settings or the
-tray menu) the app queries the latest published GitHub Release for the configured
-repository and compares semantic versions. If a newer version exists it shows the
-release notes and offers to open the release page or download the archive built
-for your platform to your Downloads folder.
+tray menu) the app queries the release marked **Latest** in the configured
+repository's GitHub Releases. If that release's tag differs from the running
+version, an update is offered — the rule is simply "is the Latest release
+something other than what I'm running", not a semantic-version comparison. It
+then shows the release notes and offers to open the release page or download the
+archive built for your platform to your Downloads folder.
 
 For safety the app **never silently replaces its own signed binary** — you install
 the update yourself. The release archives are produced automatically by the
