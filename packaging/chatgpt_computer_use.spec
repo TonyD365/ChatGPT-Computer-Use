@@ -26,6 +26,7 @@ datas = [
 ]
 
 hidden = []
+hidden += collect_submodules("app")  # GUI pages are imported lazily inside funcs
 hidden += collect_submodules("uvicorn")
 hidden += collect_submodules("fastapi")
 hidden += ["keyring.backends", "keyring.backends.macOS", "keyring.backends.Windows"]
@@ -39,7 +40,9 @@ elif sys.platform == "win32" and (ROOT / "packaging" / "icon.ico").exists():
 block_cipher = None
 
 a = Analysis(
-    [str(ROOT / "app" / "main.py")],
+    # Use the absolute-import launcher: the frozen entry script runs as
+    # __main__ with no parent package, so it must not use relative imports.
+    [str(ROOT / "packaging" / "entrypoint.py")],
     pathex=[str(ROOT)],
     binaries=[],
     datas=datas,
