@@ -59,6 +59,19 @@ jobs:
           ./scripts/build_macos.sh
           lipo -info "dist/$APP_NAME.app/Contents/MacOS/$APP_NAME" || true
 
+      - name: Sign & notarize (skipped if signing secrets are absent)
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PWD: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_KEYCHAIN_PWD: ${{ secrets.MACOS_KEYCHAIN_PWD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+        run: |
+          chmod +x scripts/sign_macos.sh
+          ./scripts/sign_macos.sh "dist/$APP_NAME.app"
+
       - name: Zip the .app
         run: |
           cd dist
@@ -98,6 +111,13 @@ jobs:
       - name: Build x64
         shell: pwsh
         run: ./scripts/build_windows_x64.ps1
+
+      - name: Sign executables (skipped if signing secrets are absent)
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PWD: ${{ secrets.WINDOWS_CERTIFICATE_PWD }}
+        run: ./scripts/sign_windows.ps1 "dist/x64"
 
       - name: Zip the app folder
         shell: pwsh

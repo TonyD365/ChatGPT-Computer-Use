@@ -210,6 +210,39 @@ virtualenv (requires a universal2 Python so both `arch -arm64` and
 > only. The x86 script is kept for completeness but would require building
 > PySide6/Qt from source for win32.
 
+## Code signing
+
+Signing is **optional and off unless you provide certificates**. Without them the
+build produces an unsigned (ad-hoc) app: on macOS Gatekeeper blocks it until the
+user right-clicks → **Open** (or runs
+`xattr -dr com.apple.quarantine "ChatGPT Computer Use.app"`); on Windows
+SmartScreen shows an "unknown publisher" prompt. To ship a clean, double-click
+experience, add the certificates as GitHub **repository secrets** and the release
+workflow signs (and, for macOS, notarizes) automatically — `scripts/sign_macos.sh`
+and `scripts/sign_windows.ps1` self-skip when the secrets are absent, so CI never
+fails for lack of them.
+
+**macOS** (requires an Apple Developer account, $99/yr):
+
+| Secret | Meaning |
+|--------|---------|
+| `MACOS_CERTIFICATE` | base64 of your Developer ID Application `.p12` |
+| `MACOS_CERTIFICATE_PWD` | password for that `.p12` |
+| `MACOS_SIGN_IDENTITY` | e.g. `Developer ID Application: Name (TEAMID)` |
+| `MACOS_NOTARY_APPLE_ID` | Apple ID email (for notarization) |
+| `MACOS_NOTARY_PASSWORD` | app-specific password |
+| `MACOS_NOTARY_TEAM_ID` | 10-character team id |
+
+(Provide just the first three to sign without notarizing; add the notary three to
+fully clear Gatekeeper.)
+
+**Windows** (requires a code-signing certificate from a CA):
+
+| Secret | Meaning |
+|--------|---------|
+| `WINDOWS_CERTIFICATE` | base64 of your code-signing `.pfx` |
+| `WINDOWS_CERTIFICATE_PWD` | password for that `.pfx` |
+
 ## Automatic updates
 
 On launch (opt-out via **Settings → Updates**, and on demand from Settings or the
