@@ -194,9 +194,16 @@ source of truth; build scripts pass the app name and target architecture via
 environment variables (`CCU_APP_NAME`, `CCU_TARGET_ARCH`) rather than makespec
 CLI flags, which PyInstaller rejects alongside a `.spec` file.
 
-The macOS Universal 2 build uses a **universal2 Python** (the python.org macOS
-installer) and PyInstaller's `target_arch=universal2`, producing the fat
-`arm64 + x86_64` binary in a single pass. The CI installs that Python for you.
+The macOS Universal 2 build is produced by building **each architecture slice
+natively** (arm64 and x86_64) so pip installs that arch's native wheels — this
+avoids the "not a fat binary" failure you get when forcing
+`target_arch=universal2` against single-arch wheels such as `pydantic_core` —
+then `lipo`-merging the two `.app` bundles with
+`scripts/merge_macos_universal.sh`. In CI each slice builds on its own native
+runner (arm64 on `macos-14`, x86_64 on `macos-13`) and a merge job combines
+them. Locally, `scripts/build_macos.sh` does the same using a per-arch
+virtualenv (requires a universal2 Python so both `arch -arm64` and
+`arch -x86_64` work).
 
 > **Windows 32-bit (x86) note:** PySide6 does **not** publish 32-bit wheels, so
 > `pip install PySide6` fails under 32-bit Python and a stock x86 build is not

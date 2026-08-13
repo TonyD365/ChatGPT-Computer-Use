@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 #
-# Build a macOS Universal 2 (arm64 + x86_64) application:
+# Build a macOS Universal 2 (arm64 + x86_64) application locally:
 #     dist/ChatGPT Computer Use.app
 #
-# This requires a *universal2* Python (e.g. the python.org macOS installer),
-# because PyInstaller's target_arch=universal2 needs universal2 extension
-# modules (Python, PySide6, pydantic-core, …). With such a Python, PyInstaller
-# produces the fat binary in a single pass — no lipo merge needed.
+# Approach: build each architecture slice natively in its own virtualenv (so pip
+# installs that arch's native wheels — this avoids the "not a fat binary" error
+# you get when forcing target_arch=universal2 against single-arch wheels like
+# pydantic_core), then lipo-merge the two .app bundles.
 #
-# The internal universal build is what the spec calls "universal2"; the
-# user-facing product is always "ChatGPT Computer Use.app".
+# Requires a universal2 Python (e.g. the python.org installer) so that
+# `arch -x86_64 python3` and `arch -arm64 python3` both work on Apple Silicon.
+# In CI we instead build each slice on a native runner and merge — see
+# .github/workflows/release.yml. The internal universal concept is "universal2";
+# the user-facing product is always "ChatGPT Computer Use.app".
 #
 set -euo pipefail
 
@@ -17,23 +20,30 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SPEC="$ROOT/packaging/chatgpt_computer_use.spec"
 APP_NAME="ChatGPT Computer Use"
 
-echo "==> Building ${APP_NAME} (macOS Universal 2)"
+build_slice() {
+    local arch="$1"        # arm64 | x86_64
+    local slice="$ROOT/build/slice-$arch"
+    echo "==> Building slice: $arch"
+    rm -rf "$slice"
+    mkdir -p "$slice"
+    arch -"$arch" python3 -m venv "$slice/venv"
+    # shellcheck disable=SC1091
+    arch -"$arch" "$slice/venv/bin/python" -m pip install --quiet --upgrade pip
+    arch -"$arch" "$slice/venv/bin/python" -m pip install --quiet \
+        pyinstaller -r "$ROOT/requirements.txt"
+    CCU_APP_NAME="$APP_NAME" arch -"$arch" "$slice/venv/bin/python" -m PyInstaller \
+        --noconfirm --clean \
+        --distpath "$slice/dist" --workpath "$slice/work" "$SPEC"
+}
 
-# Warn if the running Python is not universal2 — the build would fall back to a
-# single architecture instead of failing loudly.
-ARCHS="$(python3 -c 'import sysconfig; print(sysconfig.get_platform())')"
-echo "==> Python platform: ${ARCHS}"
+build_slice arm64
+build_slice x86_64
 
-export CCU_TARGET_ARCH="universal2"
-export CCU_APP_NAME="${APP_NAME}"
-
-rm -rf "$ROOT/dist" "$ROOT/build"
-python3 -m PyInstaller --noconfirm --clean \
-    --distpath "$ROOT/dist" --workpath "$ROOT/build" \
-    "$SPEC"
-
-MAIN_BIN="$ROOT/dist/$APP_NAME.app/Contents/MacOS/$APP_NAME"
-echo "==> Verifying architectures"
-lipo -info "$MAIN_BIN" || true
+rm -rf "$ROOT/dist"
+mkdir -p "$ROOT/dist"
+bash "$ROOT/scripts/merge_macos_universal.sh" \
+    "$ROOT/build/slice-arm64/dist/$APP_NAME.app" \
+    "$ROOT/build/slice-x86_64/dist/$APP_NAME.app" \
+    "$ROOT/dist/$APP_NAME.app"
 
 echo "==> Done: $ROOT/dist/$APP_NAME.app"
