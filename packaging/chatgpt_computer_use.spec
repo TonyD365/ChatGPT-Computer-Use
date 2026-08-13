@@ -6,13 +6,20 @@ that bundles the Python runtime, PySide6 and FastAPI dependencies so end users
 need not install Python. cloudflared is NOT bundled; it is detected at runtime
 (or the user is prompted to install it).
 """
+import os
 import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-APP_NAME = "ChatGPT Computer Use"
+
+# The spec is the single source of truth. Build scripts pass configuration via
+# environment variables (they must NOT pass makespec CLI options like --name or
+# --target-arch, which PyInstaller rejects when a .spec file is given).
+APP_NAME = os.environ.get("CCU_APP_NAME", "ChatGPT Computer Use")
+# On macOS set CCU_TARGET_ARCH=universal2 (requires a universal2 Python).
+TARGET_ARCH = os.environ.get("CCU_TARGET_ARCH") or None
 
 datas = [
     (str(ROOT / "config" / "default_config.json"), "config"),
@@ -55,6 +62,7 @@ exe = EXE(
     upx=False,
     console=False,
     icon=icon,
+    target_arch=TARGET_ARCH,
 )
 
 coll = COLLECT(

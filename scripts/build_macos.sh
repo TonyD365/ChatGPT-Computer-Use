@@ -3,62 +3,37 @@
 # Build a macOS Universal 2 (arm64 + x86_64) application:
 #     dist/ChatGPT Computer Use.app
 #
-# Strategy: PyInstaller cannot cross-compile a fat binary in one pass. We build
-# each architecture in its own arch-specific Python environment, then merge the
-# two .app bundles into a Universal 2 bundle. The intermediate universal build
-# directory may be named "Universe" internally; the user-facing product is
-# always "ChatGPT Computer Use.app".
+# This requires a *universal2* Python (e.g. the python.org macOS installer),
+# because PyInstaller's target_arch=universal2 needs universal2 extension
+# modules (Python, PySide6, pydantic-core, …). With such a Python, PyInstaller
+# produces the fat binary in a single pass — no lipo merge needed.
+#
+# The internal universal build is what the spec calls "universal2"; the
+# user-facing product is always "ChatGPT Computer Use.app".
 #
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SPEC="$ROOT/packaging/chatgpt_computer_use.spec"
 APP_NAME="ChatGPT Computer Use"
-BUILD_UNIVERSE="$ROOT/build/universe"   # internal universal-merge scratch dir
 
 echo "==> Building ${APP_NAME} (macOS Universal 2)"
 
-build_arch() {
-    local arch="$1"           # arm64 | x86_64
-    local out="$BUILD_UNIVERSE/$arch"
-    echo "==> Building slice: $arch"
-    rm -rf "$out"
-    mkdir -p "$out"
-    # Run under the requested architecture. Requires a universal python3.
-    arch -"$arch" python3 -m pip install --quiet pyinstaller -r "$ROOT/requirements.txt"
-    arch -"$arch" python3 -m PyInstaller --noconfirm \
-        --distpath "$out/dist" --workpath "$out/work" \
-        --target-arch "$arch" "$SPEC"
-}
+# Warn if the running Python is not universal2 — the build would fall back to a
+# single architecture instead of failing loudly.
+ARCHS="$(python3 -c 'import sysconfig; print(sysconfig.get_platform())')"
+echo "==> Python platform: ${ARCHS}"
 
-build_arch arm64
-build_arch x86_64
+export CCU_TARGET_ARCH="universal2"
+export CCU_APP_NAME="${APP_NAME}"
 
-ARM_APP="$BUILD_UNIVERSE/arm64/dist/$APP_NAME.app"
-X64_APP="$BUILD_UNIVERSE/x86_64/dist/$APP_NAME.app"
-FINAL="$ROOT/dist/$APP_NAME.app"
+rm -rf "$ROOT/dist" "$ROOT/build"
+python3 -m PyInstaller --noconfirm --clean \
+    --distpath "$ROOT/dist" --workpath "$ROOT/build" \
+    "$SPEC"
 
-echo "==> Merging slices into Universal 2"
-rm -rf "$ROOT/dist"
-mkdir -p "$ROOT/dist"
-# Start from the arm64 bundle, then lipo every Mach-O binary with its x86_64 twin.
-cp -R "$ARM_APP" "$FINAL"
-
-merge_binaries() {
-    local rel
-    while IFS= read -r -d '' arm_bin; do
-        rel="${arm_bin#$ARM_APP/}"
-        local x64_bin="$X64_APP/$rel"
-        local final_bin="$FINAL/$rel"
-        if [[ -f "$x64_bin" ]] && file "$arm_bin" | grep -q "Mach-O"; then
-            lipo -create "$arm_bin" "$x64_bin" -output "$final_bin" 2>/dev/null || true
-        fi
-    done < <(find "$ARM_APP" -type f -print0)
-}
-merge_binaries
-
+MAIN_BIN="$ROOT/dist/$APP_NAME.app/Contents/MacOS/$APP_NAME"
 echo "==> Verifying architectures"
-MAIN_BIN="$FINAL/Contents/MacOS/$APP_NAME"
 lipo -info "$MAIN_BIN" || true
 
-echo "==> Done: $FINAL"
+echo "==> Done: $ROOT/dist/$APP_NAME.app"

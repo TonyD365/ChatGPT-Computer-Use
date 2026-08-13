@@ -187,11 +187,22 @@ enforcement, config loading, token storage, and public-URL detection.
 
 - macOS Universal 2: `scripts/build_macos.sh` → `dist/ChatGPT Computer Use.app`
 - Windows x64: `scripts/build_windows_x64.ps1` (run under 64-bit Python)
-- Windows x86: `scripts/build_windows_x86.ps1` (run under 32-bit Python)
+- Windows x86: `scripts/build_windows_x86.ps1` (run under 32-bit Python) — see note below
 
-PyInstaller builds one architecture per interpreter, so the macOS script builds
-each slice and merges them with `lipo` into a Universal 2 bundle. See
-`packaging/` for the shared spec and icon generation.
+The shared PyInstaller spec (`packaging/chatgpt_computer_use.spec`) is the single
+source of truth; build scripts pass the app name and target architecture via
+environment variables (`CCU_APP_NAME`, `CCU_TARGET_ARCH`) rather than makespec
+CLI flags, which PyInstaller rejects alongside a `.spec` file.
+
+The macOS Universal 2 build uses a **universal2 Python** (the python.org macOS
+installer) and PyInstaller's `target_arch=universal2`, producing the fat
+`arm64 + x86_64` binary in a single pass. The CI installs that Python for you.
+
+> **Windows 32-bit (x86) note:** PySide6 does **not** publish 32-bit wheels, so
+> `pip install PySide6` fails under 32-bit Python and a stock x86 build is not
+> possible. The release CI therefore builds macOS Universal 2 and Windows x64
+> only. The x86 script is kept for completeness but would require building
+> PySide6/Qt from source for win32.
 
 ## Automatic updates
 
