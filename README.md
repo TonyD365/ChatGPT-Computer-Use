@@ -212,17 +212,20 @@ virtualenv (requires a universal2 Python so both `arch -arm64` and
 
 ## Code signing
 
-Signing is **optional and off unless you provide certificates**. Without them the
-build produces an unsigned (ad-hoc) app: on macOS Gatekeeper blocks it until the
-user right-clicks → **Open** (or runs
-`xattr -dr com.apple.quarantine "ChatGPT Computer Use.app"`); on Windows
-SmartScreen shows an "unknown publisher" prompt. To ship a clean, double-click
-experience, add the certificates as GitHub **repository secrets** and the release
-workflow signs (and, for macOS, notarizes) automatically — `scripts/sign_macos.sh`
-and `scripts/sign_windows.ps1` self-skip when the secrets are absent, so CI never
-fails for lack of them.
+**macOS is always signed; Windows is not signed.**
 
-**macOS** (requires an Apple Developer account, $99/yr):
+macOS: the merged Universal 2 app is **ad-hoc signed** by default
+(`codesign --sign -`, no certificate needed). This is **required** — `lipo`
+merging invalidates the per-binary signatures, and an unsigned arm64 app is
+killed by the OS on Apple Silicon (it won't even open). Ad-hoc signing makes it
+launch; it is not trusted by Gatekeeper, so on first run the user right-clicks →
+**Open** (or runs `xattr -dr com.apple.quarantine "ChatGPT Computer Use.app"`).
+
+To get a no-prompt, double-click experience, provide an Apple Developer
+certificate as GitHub **repository secrets** — `scripts/sign_macos.sh` then does a
+full Developer ID sign + notarize instead of the ad-hoc fallback:
+
+**macOS** (optional; requires an Apple Developer account, $99/yr):
 
 | Secret | Meaning |
 |--------|---------|
@@ -236,12 +239,8 @@ fails for lack of them.
 (Provide just the first three to sign without notarizing; add the notary three to
 fully clear Gatekeeper.)
 
-**Windows** (requires a code-signing certificate from a CA):
-
-| Secret | Meaning |
-|--------|---------|
-| `WINDOWS_CERTIFICATE` | base64 of your code-signing `.pfx` |
-| `WINDOWS_CERTIFICATE_PWD` | password for that `.pfx` |
+**Windows:** executables are shipped **unsigned**. On first launch SmartScreen
+shows an "unknown publisher" prompt — click **More info → Run anyway**.
 
 ## Automatic updates
 

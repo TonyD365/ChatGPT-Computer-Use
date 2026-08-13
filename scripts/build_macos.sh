@@ -46,4 +46,9 @@ bash "$ROOT/scripts/merge_macos_universal.sh" \
     "$ROOT/build/slice-x86_64/dist/$APP_NAME.app" \
     "$ROOT/dist/$APP_NAME.app"
 
+# Re-sign after merging — lipo invalidates the per-binary signatures, and an
+# unsigned arm64 app will not launch. sign_macos.sh ad-hoc signs by default, or
+# does a full Developer sign + notarize when the signing env vars are set.
+bash "$ROOT/scripts/sign_macos.sh" "$ROOT/dist/$APP_NAME.app"
+
 echo "==> Done: $ROOT/dist/$APP_NAME.app"

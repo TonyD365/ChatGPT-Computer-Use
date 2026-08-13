@@ -25,7 +25,16 @@ set -euo pipefail
 APP="$1"
 
 if [[ -z "${MACOS_CERTIFICATE:-}" || -z "${MACOS_SIGN_IDENTITY:-}" ]]; then
-    echo "==> macOS signing secrets not set — leaving the app unsigned (ad-hoc)."
+    # No Developer certificate provided. Apply an AD-HOC signature (identity "-").
+    # This needs no certificate at all, and is REQUIRED for the app to launch on
+    # Apple Silicon: lipo-merging invalidates the per-binary signatures, and
+    # unsigned arm64 binaries are killed by the OS. Ad-hoc signing is not trusted
+    # by Gatekeeper (users still right-click → Open the first time), but the app
+    # actually opens instead of crashing.
+    echo "==> No Developer cert — applying an ad-hoc signature so the app can launch."
+    codesign --force --deep --sign - "$APP"
+    codesign --verify --deep --strict --verbose=2 "$APP" || true
+    echo "==> Ad-hoc signed."
     exit 0
 fi
 

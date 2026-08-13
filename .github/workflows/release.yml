@@ -59,7 +59,7 @@ jobs:
           ./scripts/build_macos.sh
           lipo -info "dist/$APP_NAME.app/Contents/MacOS/$APP_NAME" || true
 
-      - name: Sign & notarize (skipped if signing secrets are absent)
+      - name: Sign (ad-hoc by default; Developer sign + notarize if secrets set)
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PWD: ${{ secrets.MACOS_CERTIFICATE_PWD }}
@@ -111,13 +111,6 @@ jobs:
       - name: Build x64
         shell: pwsh
         run: ./scripts/build_windows_x64.ps1
-
-      - name: Sign executables (skipped if signing secrets are absent)
-        shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PWD: ${{ secrets.WINDOWS_CERTIFICATE_PWD }}
-        run: ./scripts/sign_windows.ps1 "dist/x64"
 
       - name: Zip the app folder
         shell: pwsh
