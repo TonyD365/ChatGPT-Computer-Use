@@ -1,0 +1,144 @@
+name: Build & Package Release
+
+# Builds the desktop application for every supported target and attaches the
+# artifacts to the GitHub Release. Triggers automatically when a Release is
+# published, and can also be run manually against an existing tag.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach artifacts to (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write   # required to upload assets to the Release
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # macOS Universal 2 (arm64 + x86_64) -> "ChatGPT Computer Use.app"
+  # ---------------------------------------------------------------------------
+  macos:
+    name: macOS Universal 2
+    runs-on: macos-14   # Apple Silicon runner with a universal python3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (universal2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller -r requirements.txt
+
+      - name: Build Universal 2 app
+        run: |
+          chmod +x scripts/build_macos.sh
+          ./scripts/build_macos.sh
+
+      - name: Verify architectures
+        run: |
+          lipo -info "dist/ChatGPT Computer Use.app/Contents/MacOS/ChatGPT Computer Use" || true
+
+      - name: Zip the .app
+        run: |
+          cd dist
+          ditto -c -k --keepParent "ChatGPT Computer Use.app" "ChatGPT-Computer-Use-macOS-Universal.zip"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: dist/ChatGPT-Computer-Use-macOS-Universal.zip
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+          files: dist/ChatGPT-Computer-Use-macOS-Universal.zip
+
+  # ---------------------------------------------------------------------------
+  # Windows x64 -> "ChatGPT Computer Use x64"
+  # ---------------------------------------------------------------------------
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up 64-bit Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller -r requirements.txt
+
+      - name: Build x64
+        shell: pwsh
+        run: ./scripts/build_windows_x64.ps1
+
+      - name: Zip the app folder
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/x64/*" -DestinationPath "dist/ChatGPT-Computer-Use-Windows-x64.zip"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/ChatGPT-Computer-Use-Windows-x64.zip
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+          files: dist/ChatGPT-Computer-Use-Windows-x64.zip
+
+  # ---------------------------------------------------------------------------
+  # Windows x86 (32-bit) -> "ChatGPT Computer Use x86"
+  # ---------------------------------------------------------------------------
+  windows-x86:
+    name: Windows x86
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up 32-bit Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x86
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller -r requirements.txt
+
+      - name: Build x86
+        shell: pwsh
+        run: ./scripts/build_windows_x86.ps1
+
+      - name: Zip the app folder
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/x86/*" -DestinationPath "dist/ChatGPT-Computer-Use-Windows-x86.zip"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86
+          path: dist/ChatGPT-Computer-Use-Windows-x86.zip
+
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+          files: dist/ChatGPT-Computer-Use-Windows-x86.zip
