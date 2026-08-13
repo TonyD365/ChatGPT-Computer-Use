@@ -55,10 +55,26 @@ class SettingsPage(QWidget):
         appearance.layout().addWidget(self._theme)
         layout.addWidget(appearance)
 
+        updates = common.card("Updates")
+        self._auto_check = QCheckBox("Check for updates on launch")
+        self._auto_check.setChecked(bool(cfg.get("updates.auto_check", True)))
+        updates.layout().addWidget(self._auto_check)
+        self._update_status = common.muted(
+            f"Current version: {controller.ctx.system.info().get('app_version', '')}")
+        updates.layout().addWidget(self._update_status)
+        check_btn = QPushButton("Check for Updates Now")
+        check_btn.clicked.connect(self._check_updates)
+        updates.layout().addWidget(check_btn)
+        layout.addWidget(updates)
+
         save = QPushButton("Save Settings")
         save.clicked.connect(self._save)
         layout.addWidget(save)
         layout.addStretch()
+
+    def _check_updates(self) -> None:
+        self._update_status.setText("Checking for updates…")
+        self._c.check_for_updates(silent=False)
 
     def _save(self) -> None:
         cfg = self._c.ctx.config
@@ -67,6 +83,7 @@ class SettingsPage(QWidget):
         cfg.set("server.host", self._host.text().strip() or "127.0.0.1")
         cfg.set("server.port", int(self._port.value()))
         cfg.set("ui.theme", self._theme.currentText())
+        cfg.set("updates.auto_check", self._auto_check.isChecked())
         cfg.save()
         self._c.apply_theme()
 

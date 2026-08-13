@@ -60,6 +60,7 @@ must present a valid bearer token.
 - One-click **Pause Remote Access** on the dashboard and in the tray.
 - Audit log of every remote operation (never logs secrets).
 - Light / Dark / System theme.
+- Automatic update checks against GitHub Releases.
 
 ## Security
 
@@ -191,6 +192,18 @@ enforcement, config loading, token storage, and public-URL detection.
 PyInstaller builds one architecture per interpreter, so the macOS script builds
 each slice and merges them with `lipo` into a Universal 2 bundle. See
 `packaging/` for the shared spec and icon generation.
+
+## Automatic updates
+
+On launch (opt-out via **Settings → Updates**, and on demand from Settings or the
+tray menu) the app queries the latest published GitHub Release for the configured
+repository and compares semantic versions. If a newer version exists it shows the
+release notes and offers to open the release page or download the archive built
+for your platform to your Downloads folder.
+
+For safety the app **never silently replaces its own signed binary** — you install
+the update yourself. The release archives are produced automatically by the
+`Build & Package Release` GitHub Actions workflow whenever a Release is published.
 
 ## Troubleshooting
 

@@ -11,6 +11,7 @@ from .services.file_service import FileService
 from .services.process_service import ProcessService
 from .services.system_service import SystemService
 from .services.tunnel_service import TunnelService, cloudflared_version
+from .services.update_service import UpdateService
 
 
 class AppContext:
@@ -27,5 +28,6 @@ class AppContext:
                 self.config.get("tunnel.cloudflared_path", "")
             )
         )
+        self.updates = UpdateService(self.config)
         # Remote access can be paused independently of tunnel start/stop.
         self.remote_paused = False

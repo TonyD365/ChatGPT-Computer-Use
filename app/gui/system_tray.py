@@ -52,6 +52,11 @@ class SystemTray:
         self._pause_action.triggered.connect(self._toggle_pause)
         menu.addAction(self._pause_action)
 
+        update_action = QAction("Check for Updates")
+        update_action.triggered.connect(
+            lambda: controller.check_for_updates(silent=False))
+        menu.addAction(update_action)
+
         menu.addSeparator()
         quit_action = QAction("Quit")
         quit_action.triggered.connect(controller.quit)

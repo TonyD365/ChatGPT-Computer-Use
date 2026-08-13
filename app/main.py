@@ -70,6 +70,32 @@ class AppController:
             theme = self.ctx.config.get("ui.theme", "system")
             self._app.setStyleSheet(styles.stylesheet(theme))
 
+    def check_for_updates(self, *, silent: bool = False) -> None:
+        """Check GitHub Releases in the background; prompt if a newer one exists.
+
+        silent=True suppresses the 'you are up to date' / error dialogs (used for
+        the automatic check on launch).
+        """
+        from .gui.update_dialog import UpdateDialog, run_check_async
+
+        def _on_result(info) -> None:
+            self._last_update_info = info
+            if info.available:
+                dialog = UpdateDialog(self, info, self._window)
+                dialog.exec()
+            elif not silent:
+                from PySide6.QtWidgets import QMessageBox
+
+                if info.error:
+                    QMessageBox.warning(self._window, "Update check failed", info.error)
+                else:
+                    QMessageBox.information(
+                        self._window, "Up to date",
+                        f"You are running the latest version "
+                        f"({info.current_version}).")
+
+        run_check_async(self, _on_result)
+
     def show_window(self) -> None:
         if self._window:
             self._window.showNormal()
@@ -136,6 +162,10 @@ class AppController:
         self._timer = QTimer()
         self._timer.timeout.connect(self._refresh_all)
         self._timer.start(3000)
+
+        # Automatic update check shortly after launch (non-blocking, opt-out).
+        if self.ctx.config.get("updates.auto_check", True):
+            QTimer.singleShot(2000, lambda: self.check_for_updates(silent=True))
 
         return self._app.exec()
 

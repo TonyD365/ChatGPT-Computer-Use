@@ -8,8 +8,7 @@ from typing import Dict, Optional
 import psutil
 
 from ..utils import platform as plat
-
-APP_VERSION = "1.0.0"
+from ..version import APP_VERSION
 
 
 class SystemService:
