@@ -1,1 +1,209 @@
-# ChatGPT-Computer-Use
+# ChatGPT Computer Use
+
+A cross-platform desktop application that runs a local Python computer-control
+bridge and exposes it — securely and on demand — through a Cloudflare Tunnel, so
+that an **authorized** external AI client (such as ChatGPT) can interact with
+your computer through a permissioned HTTP API.
+
+> **This application does NOT start at system boot or login.** It runs only when
+> you manually launch it, and it stops all services when you close it. There is
+> no LaunchAgent, no Windows Startup entry, no registry Run key, no scheduled
+> task, and no background daemon.
+
+> **About the word "Universe":** it refers only to the *universal-architecture*
+> build (macOS Universal 2). It is **not** the product name and never appears in
+> the UI, window title, or branding. The product is **ChatGPT Computer Use**.
+
+---
+
+## Overview
+
+The app packages a GUI, a FastAPI server, a permission system, token
+authentication, file/process/system services, a Cloudflare Tunnel manager, and
+an audit logger into a single desktop application. The bundled build contains
+its own Python runtime — end users do **not** need to install Python, pip,
+FastAPI, Uvicorn, or PySide6.
+
+## Architecture
+
+```
+                    External AI Client
+                           │  HTTPS
+                           ▼
+                 Cloudflare Tunnel
+                           │
+                           ▼
+                 Local HTTP API  (127.0.0.1:8765)
+                           │
+                           ▼
+                 ChatGPT Computer Use
+                           │
+         ┌─────────────────┼─────────────────┐
+         ▼                 ▼                 ▼
+     File System       Processes          System
+```
+
+The local API binds to `127.0.0.1` by default — never `0.0.0.0`. The Cloudflare
+Tunnel is the only path from the outside world, and every request through it
+must present a valid bearer token.
+
+## Features
+
+- Modern PySide6 GUI: Dashboard, Files, Processes, Cloudflare Tunnel,
+  Permissions, Security, Logs, Settings.
+- System tray / menu-bar control (only while the app is running).
+- FastAPI local API with OpenAPI docs at `/api/docs` and `/api/redoc`.
+- Cryptographically secure API token, stored in the OS credential store.
+- Allow-listed directories with hardened path validation.
+- Per-operation permission flags (read/write/delete/process control).
+- Quick Tunnel and Named Tunnel support, with live public-URL detection.
+- One-click **Pause Remote Access** on the dashboard and in the tray.
+- Audit log of every remote operation (never logs secrets).
+- Light / Dark / System theme.
+
+## Security
+
+Security takes priority over convenience. The app:
+
+- **Never** hard-codes tokens or Cloudflare credentials.
+- **Never** commits secrets to git (`.token`, `.env` are git-ignored; the token
+  lives in the OS credential store).
+- **Never** exposes the whole filesystem — only your allow-listed directories.
+- **Never** exposes arbitrary shell execution. There is no `/api/exec`, and
+  `subprocess` is never called with `shell=True` on user input.
+- **Never** listens on `0.0.0.0` by default.
+- **Never** starts at boot or login.
+- Enforces authentication, authorization, filesystem permissions, operation
+  permissions, audit logging, and protection of critical system processes.
+
+### Path security
+
+Every filesystem request is normalized, resolved with symlinks followed
+(including the nearest existing parent for not-yet-existing targets), and
+compared against the resolved allowed roots using real `Path` containment — not
+string prefix checks. Traversal (`../`), absolute-path bypass, symlink escape,
+and similar-prefix sibling directories are all rejected.
+
+## Installation
+
+### macOS
+Download and double-click **`ChatGPT Computer Use.app`** (Universal 2 — runs on
+both Intel and Apple Silicon). No Terminal required.
+
+### Windows
+Download and double-click **`ChatGPT Computer Use x64.exe`** (64-bit) or
+**`ChatGPT Computer Use x86.exe`** (32-bit). No Python installation required.
+
+## Cloudflare Tunnel
+
+The app manages `cloudflared` **after you launch it** — never before.
+
+At startup it probes for `cloudflared` on `PATH` and common locations
+(`/opt/homebrew/bin`, `/usr/local/bin` on macOS; PATH and the app directory on
+Windows). If it is missing, the Tunnel page shows install instructions.
+
+### Quick Tunnel
+Runs `cloudflared tunnel --url http://127.0.0.1:8765`, captures its output,
+detects the generated `https://<random>.trycloudflare.com` URL, and displays it
+with a **Copy URL** button. Disconnects are detected and the tunnel can be
+restarted. The URL is never hard-coded.
+
+### Named Tunnel
+Configure a Cloudflare Named Tunnel (name + credentials file path) on the Tunnel
+page. Credentials are stored locally in your config and are never uploaded to any
+third-party server by this application.
+
+## Permissions
+
+Add the directories the remote client may access on the **Permissions** page.
+Nothing outside those roots is ever reachable. Operation flags on the
+**Security** page control what is allowed:
+
+| Setting                       | Default |
+|-------------------------------|---------|
+| Require API Token             | ON      |
+| Allow Remote File Read        | ON      |
+| Allow Remote File Write       | ON      |
+| Allow Remote File Delete      | OFF     |
+| Allow Remote Process Control  | OFF     |
+| Allow Remote Shell            | OFF (not available in V1) |
+
+## API
+
+Base URL: `http://127.0.0.1:8765`. Every request requires
+`Authorization: Bearer <TOKEN>`.
+
+| Method | Path                   | Description                    |
+|--------|------------------------|--------------------------------|
+| GET    | `/api/status`          | Agent / server / tunnel status |
+| GET    | `/api/system/info`     | System information             |
+| GET    | `/api/files/list`      | List a directory               |
+| GET    | `/api/files/read`      | Read a text file               |
+| POST   | `/api/files/write`     | Write (create/overwrite/append)|
+| POST   | `/api/files/copy`      | Copy                           |
+| POST   | `/api/files/move`      | Move / rename                  |
+| POST   | `/api/files/mkdir`     | Create directory               |
+| DELETE | `/api/files/delete`    | Delete (off by default)        |
+| GET    | `/api/processes`       | List processes                 |
+| POST   | `/api/processes/start` | Start a process (off by default) |
+| POST   | `/api/processes/stop`  | Stop a process (off by default)  |
+
+Docs (also authenticated): `/api/docs`, `/api/redoc`.
+
+Errors use a consistent shape and never leak tracebacks:
+```json
+{ "success": false, "error": { "code": "PATH_NOT_ALLOWED",
+  "message": "The requested path is outside the allowed directories." } }
+```
+
+Future architecture reserves (not implemented in V1):
+`/api/screenshot`, `/api/computer/mouse`, `/api/computer/keyboard`,
+`/api/computer/clipboard`.
+
+## Development
+
+```bash
+pip install -r requirements.txt
+python -m app.main
+```
+
+This launches the GUI and (per your config) the API and Cloudflare Tunnel.
+Configuration and logs live in your per-user app-data directory; the shipped
+defaults are in `config/default_config.json`.
+
+## Testing
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+Covers authentication, invalid tokens, file operations, path traversal, symlink
+escape, similar/nested paths, permission denial, process listing, remote-pause
+enforcement, config loading, token storage, and public-URL detection.
+
+## Building
+
+- macOS Universal 2: `scripts/build_macos.sh` → `dist/ChatGPT Computer Use.app`
+- Windows x64: `scripts/build_windows_x64.ps1` (run under 64-bit Python)
+- Windows x86: `scripts/build_windows_x86.ps1` (run under 32-bit Python)
+
+PyInstaller builds one architecture per interpreter, so the macOS script builds
+each slice and merges them with `lipo` into a Universal 2 bundle. See
+`packaging/` for the shared spec and icon generation.
+
+## Troubleshooting
+
+- **cloudflared not found** — install it (`brew install cloudflared`, or download
+  `cloudflared.exe` on Windows) and it will be detected on the Tunnel page.
+- **No public URL** — the Quick Tunnel needs a few seconds; watch the Tunnel page
+  or Logs. Restart the tunnel if it disconnected.
+- **401 Unauthorized** — the client must send the current bearer token; copy it
+  from the Security page.
+- **PATH_NOT_ALLOWED** — add the directory on the Permissions page first.
+- **Orphaned cloudflared** — the app terminates `cloudflared` on exit; if you
+  force-kill the app, stop any stray process manually.
+
+## License
+
+MIT.

@@ -1,0 +1,82 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""Shared PyInstaller spec for ChatGPT Computer Use.
+
+Invoked by the platform build scripts. Produces a single windowed application
+that bundles the Python runtime, PySide6 and FastAPI dependencies so end users
+need not install Python. cloudflared is NOT bundled; it is detected at runtime
+(or the user is prompted to install it).
+"""
+import sys
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_submodules
+
+ROOT = Path(SPECPATH).resolve().parent
+APP_NAME = "ChatGPT Computer Use"
+
+datas = [
+    (str(ROOT / "config" / "default_config.json"), "config"),
+]
+
+hidden = []
+hidden += collect_submodules("uvicorn")
+hidden += collect_submodules("fastapi")
+hidden += ["keyring.backends", "keyring.backends.macOS", "keyring.backends.Windows"]
+
+icon = None
+if sys.platform == "darwin" and (ROOT / "packaging" / "icon.icns").exists():
+    icon = str(ROOT / "packaging" / "icon.icns")
+elif sys.platform == "win32" and (ROOT / "packaging" / "icon.ico").exists():
+    icon = str(ROOT / "packaging" / "icon.ico")
+
+block_cipher = None
+
+a = Analysis(
+    [str(ROOT / "app" / "main.py")],
+    pathex=[str(ROOT)],
+    binaries=[],
+    datas=datas,
+    hiddenimports=hidden,
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=[],
+    cipher=block_cipher,
+)
+pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name=APP_NAME,
+    debug=False,
+    strip=False,
+    upx=False,
+    console=False,
+    icon=icon,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=False,
+    name=APP_NAME,
+)
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name=f"{APP_NAME}.app",
+        icon=icon,
+        bundle_identifier="com.chatgptcomputeruse.app",
+        info_plist={
+            "CFBundleName": APP_NAME,
+            "CFBundleDisplayName": APP_NAME,
+            "LSUIElement": False,
+            "NSHighResolutionCapable": True,
+        },
+    )

@@ -1,0 +1,32 @@
+{
+  "_comment": "Example user config. The real config is written to your per-user app-data directory on first run. Never put the API token here — it is stored in the OS credential store. 'allowed_directories' shown here are examples only; use your own paths. 'UniverseData' is just an example folder name, not the product name.",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "start_on_launch": true
+  },
+  "security": {
+    "require_token": true,
+    "allow_file_read": true,
+    "allow_file_write": true,
+    "allow_file_delete": false,
+    "allow_process_control": false,
+    "allow_shell": false,
+    "max_read_bytes": 10485760
+  },
+  "permissions": {
+    "allowed_directories": [
+      "/Users/<you>/Downloads",
+      "/Users/<you>/Documents/Projects"
+    ]
+  },
+  "tunnel": {
+    "mode": "quick",
+    "auto_start": true,
+    "named_tunnel_name": "",
+    "named_tunnel_credentials": "",
+    "cloudflared_path": ""
+  },
+  "ui": { "theme": "system" },
+  "startup": { "boot_startup": false }
+}
