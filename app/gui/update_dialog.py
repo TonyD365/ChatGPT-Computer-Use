@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import webbrowser
 
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -31,22 +31,42 @@ class UpdateCheckWorker(QObject):
         self.finished.emit(info)
 
 
+class _ResultBridge(QObject):
+    """Delivers the worker result onto the GUI thread.
+
+    The worker runs in a QThread and emits from there. Connecting that signal to
+    a QObject that lives on the main thread (this bridge, created by the
+    main-thread caller of run_check_async) makes Qt use a queued connection, so
+    the handler — which creates the update dialog — runs on the main thread.
+    Creating any QWidget off the main thread aborts the process on macOS.
+    """
+
+    def __init__(self, on_result) -> None:
+        super().__init__()
+        self._on_result = on_result
+
+    @Slot(object)
+    def deliver(self, info) -> None:
+        self._on_result(info)
+
+
 def run_check_async(controller, on_result) -> None:
     """Start a background update check; on_result(UpdateInfo) runs on GUI thread."""
     thread = QThread()
     worker = UpdateCheckWorker(controller.ctx.updates)
     worker.moveToThread(thread)
+    # Bridge has main-thread affinity (this function is called from the GUI
+    # thread), so worker.finished -> bridge.deliver is a queued connection.
+    bridge = _ResultBridge(on_result)
+
     thread.started.connect(worker.run)
-
-    def _done(info):
-        on_result(info)
-        thread.quit()
-
-    worker.finished.connect(_done)
+    worker.finished.connect(bridge.deliver)
+    worker.finished.connect(thread.quit)
     thread.finished.connect(thread.deleteLater)
     # Keep references alive on the controller so they are not GC'd mid-run.
     controller._update_thread = thread
     controller._update_worker = worker
+    controller._update_bridge = bridge
     thread.start()
 
 

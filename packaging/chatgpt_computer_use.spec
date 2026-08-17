@@ -14,6 +14,15 @@ from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 
+# Read the app version without importing the package (which pulls heavy deps).
+APP_VERSION = "1.0.0"
+try:
+    _vg = {}
+    exec((ROOT / "app" / "version.py").read_text(), _vg)
+    APP_VERSION = _vg.get("APP_VERSION", APP_VERSION)
+except Exception:
+    pass
+
 # The spec is the single source of truth. Build scripts pass configuration via
 # environment variables (they must NOT pass makespec CLI options like --name or
 # --target-arch, which PyInstaller rejects when a .spec file is given).
@@ -87,6 +96,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": APP_NAME,
             "CFBundleDisplayName": APP_NAME,
+            "CFBundleShortVersionString": APP_VERSION,
+            "CFBundleVersion": APP_VERSION,
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
         },
