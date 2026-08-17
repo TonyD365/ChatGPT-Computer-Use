@@ -91,3 +91,11 @@ def test_remote_paused_blocks_non_local(client, ctx):
 def test_no_exec_endpoint(client):
     r = client.post("/api/exec", headers=auth(client), json={"cmd": "ls"})
     assert r.status_code == 404
+
+
+def test_openapi_advertises_server_and_bearer(client, ctx):
+    # Simulate a live tunnel so the public URL is advertised to ChatGPT Actions.
+    ctx.tunnel._public_url = "https://demo.trycloudflare.com"
+    schema = client.get("/api/openapi.json").json()
+    assert schema["servers"][0]["url"] == "https://demo.trycloudflare.com"
+    assert "bearerAuth" in schema["components"]["securitySchemes"]

@@ -60,6 +60,27 @@ def create_app(ctx) -> FastAPI:
         )
 
     app.include_router(router)
+
+    # Advertise the current public tunnel URL in the OpenAPI `servers` block so
+    # ChatGPT (Custom GPT Actions) knows where to send requests when it imports
+    # the schema. Regenerated per request since the tunnel URL can change.
+    from fastapi.openapi.utils import get_openapi
+
+    def custom_openapi():
+        schema = get_openapi(
+            title=app.title, version=app.version, routes=app.routes
+        )
+        url = ctx.tunnel.public_url
+        if url:
+            schema["servers"] = [{"url": url}]
+        # Declare the bearer scheme so Actions offers an API-key/Bearer field.
+        schema.setdefault("components", {}).setdefault("securitySchemes", {})[
+            "bearerAuth"
+        ] = {"type": "http", "scheme": "bearer"}
+        schema["security"] = [{"bearerAuth": []}]
+        return schema
+
+    app.openapi = custom_openapi
     return app
 
 

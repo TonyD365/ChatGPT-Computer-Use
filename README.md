@@ -161,6 +161,35 @@ Future architecture reserves (not implemented in V1):
 `/api/screenshot`, `/api/computer/mouse`, `/api/computer/keyboard`,
 `/api/computer/clipboard`.
 
+## Connecting ChatGPT
+
+ChatGPT talks to the app through a **Custom GPT Action** (requires ChatGPT Plus).
+The app already serves an OpenAPI schema that advertises your live tunnel URL and
+bearer authentication, so setup is:
+
+1. **Launch the app.** Copy the **Public URL** (Dashboard) and your **token**
+   (Security → Copy Token). Add the directories ChatGPT may touch on the
+   **Permissions** page.
+2. In ChatGPT, go to **Explore GPTs → Create → Configure → Create new action**.
+3. Under **Schema**, click **Import from URL** and paste
+   `https://<your-id>.trycloudflare.com/api/openapi.json`
+   (or open that URL, copy the JSON, and paste it in). The imported schema
+   already contains your public URL as the server.
+4. Under **Authentication**, choose **API Key**, Auth Type **Bearer**, and paste
+   the token from step 1.
+5. Save. The GPT can now call `getStatus`, `listFiles`, `readFile`,
+   `writeFile`, etc. Ask it e.g. *"list the files in my allowed folder"*.
+
+Security reminders: keep **Allow Remote File Delete / Process Control** off unless
+you need them; use **Pause Remote Access** on the dashboard to cut ChatGPT off
+instantly; the token is the only thing standing between the public URL and your
+allow-listed folders, so treat it like a password and regenerate it (Security →
+Regenerate Token) if it leaks.
+
+> The public `trycloudflare.com` URL is reachable by anyone who has it — the
+> bearer token is what authorizes access. Quick Tunnel URLs are also ephemeral;
+> for a stable address configure a **Named Tunnel**.
+
 ## Development
 
 ```bash
