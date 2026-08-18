@@ -13,7 +13,12 @@ def _unauthorized() -> HTTPException:
 
 
 async def require_auth(
-    request: Request, authorization: Optional[str] = Header(default=None)
+    request: Request,
+    # include_in_schema=False keeps this out of the OpenAPI operation parameters:
+    # auth is advertised via the bearerAuth security scheme, so exposing the raw
+    # header here only produces "parameter authorization ... ignoring" warnings
+    # in ChatGPT's Action importer.
+    authorization: Optional[str] = Header(default=None, include_in_schema=False),
 ) -> None:
     ctx = request.app.state.ctx
 
